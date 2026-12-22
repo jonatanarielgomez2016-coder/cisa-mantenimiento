@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1a365d" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>CISA - Carga de Mantenimiento</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: #f4f6f8; color: #1a202c; padding-bottom: 40px; }
+    header { background: #1a365d; color: #fff; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; }
+    header h1 { margin: 0; font-size: 1.1rem; }
+    .badge { padding: 4px 10px; border-radius: 12px; font-size: 0.8rem; font-weight: bold; }
+    .online { background: #2f855a; color: #fff; }
+    .offline { background: #c53030; color: #fff; }
+    .container { max-width: 520px; margin: 0 auto; padding: 16px; }
+    .sync-box { background: #fff; border-radius: 10px; padding: 12px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .sync-info { font-size: 0.9rem; font-weight: 600; }
+    .btn { border: none; border-radius: 8px; padding: 14px 16px; font-size: 1rem; font-weight: bold; cursor: pointer; width: 100%; }
+    .btn-primary { background: #2b6cb0; color: #fff; margin-top: 8px; }
+    .btn-primary:active { background: #1a365d; }
+    .btn-sync { background: #dd6b20; color: #fff; width: auto; padding: 10px 14px; font-size: 0.9rem; }
+    .btn-sync:disabled { background: #cbd5e0; color: #718096; cursor: not-allowed; }
+    .card { background: #fff; border-radius: 10px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .field { margin-bottom: 14px; }
+    label { display: block; font-weight: 600; margin-bottom: 6px; font-size: 0.95rem; }
+    select, input, textarea { width: 100%; padding: 12px; font-size: 1rem; border: 1px solid #cbd5e0; border-radius: 8px; background: #fff; }
+    textarea { resize: vertical; min-height: 70px; }
+    .msg { margin-top: 12px; padding: 10px; border-radius: 8px; font-size: 0.9rem; display: none; text-align: center; font-weight: 600; }
+    .msg.ok { background: #c6f6d5; color: #22543d; display: block; }
+    .msg.err { background: #fed7d7; color: #822727; display: block; }
+    .small-btn { background: none; border: none; color: #2b6cb0; font-size: 0.8rem; text-decoration: underline; padding: 4px 0; cursor: pointer; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Control Maquinas CISA</h1>
+  <span id="netStatus" class="badge offline">Sin señal</span>
+</header>
+
+<div class="container">
+  <div class="sync-box">
+    <div class="sync-info">
+      Pendientes de envío: <span id="pendingCount">0</span>
+    </div>
+    <button id="btnSync" class="btn btn-sync" onclick="sincronizar()">Sincronizar</button>
+  </div>
+
+  <form id="formCarga" class="card">
+    <div class="field">
+      <label for="equipo">Equipo *</label>
+      <select id="equipo" required>
+        <option value="">Cargando equipos...</option>
+      </select>
+      <button type="button" class="small-btn" onclick="cargarEquiposDesdeServidor(true)">Actualizar lista de equipos</button>
+    </div>
+
+    <div class="field">
+      <label for="fecha">Fecha del evento *</label>
+      <input type="date" id="fecha" required />
+    </div>
+
+    <div class="field">
+      <label for="evento">Evento *</label>
+      <select id="evento" required>
+        <option value="">Seleccionar...</option>
+        <option value="Lectura">Lectura</option>
+        <option value="Engrase">Engrase</option>
+        <option value="Mantenimiento">Mantenimiento</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="hsKm">Hs - Km *</label>
+      <input type="number" id="hsKm" step="any" min="0.1" inputmode="decimal" placeholder="Ej: 4520" required />
+    </div>
+
+    <div class="field">
+      <label for="observaciones">Observaciones (opcional)</label>
+      <textarea id="observaciones" placeholder="Detalle del trabajo o novedad..."></textarea>
+    </div>
+
+    <div class="field">
+      <label for="mecanico">Mecánico *</label>
+      <select id="mecanico" required>
+        <option value="">Seleccionar...</option>
+        <option value="Gomez Jonatan">Gomez Jonatan</option>
+        <option value="Chaure Oscar">Chaure Oscar</option>
+        <option value="Diaz Ruben">Diaz Ruben</option>
+        <option value="Nieva Marcos">Nieva Marcos</option>
+        <option value="Perez Jesus">Perez Jesus</option>
+      </select>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Guardar Registro</button>
+    <div id="mensaje" class="msg"></div>
+  </form>
+</div>
+
+<script>
+  // === CONFIGURACIÓN ===
+  const API_URL = 'https://script.google.com/macros/s/TU_ID_AQUI/exec';
+  const KEY_PENDIENTES = 'cisa_pendientes_v1';
+  const KEY_EQUIPOS = 'cisa_equipos_v1';
+  const KEY_MECANICO = 'cisa_ultimo_mecanico';
+
+  let sincronizando = false;
+
+  // Registrar Service Worker
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(console.error);
+  }
+
+  // Fecha local YYYY-MM-DD (evita desfase UTC)
+  function fechaHoyLocal() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function obtenerPendientes() {
+    try { return JSON.parse(localStorage.getItem(KEY_PENDIENTES)) || []; }
+    catch { return []; }
+  }
+
+  function guardarPendientes(lista) {
+    localStorage.setItem(KEY_PENDIENTES, JSON.stringify(lista));
+    actualizarUI();
+  }
+
+  function mostrarMensaje(texto, tipo = 'ok') {
+    const el = document.getElementById('mensaje');
+    el.textContent = texto;
+    el.className = 'msg ' + tipo;
+    setTimeout(() => { el.className = 'msg'; }, 4000);
+  }
+
+  function actualizarUI() {
+    const online = navigator.onLine;
+    const badge = document.getElementById('netStatus');
+    badge.textContent = online ? 'Con señal' : 'Sin señal';
+    badge.className = 'badge ' + (online ? 'online' : 'offline');
+
+    const pendientes = obtenerPendientes();
+    document.getElementById('pendingCount').textContent = pendientes.length;
+    document.getElementById('btnSync').disabled = !online || pendientes.length === 0 || sincronizando;
+  }
+
+  function poblarSelectEquipos(lista) {
+    const select = document.getElementById('equipo');
+    select.innerHTML = '<option value="">Seleccionar equipo...</option>';
+    lista.forEach(code => {
+      const opt = document.createElement('option');
+      opt.value = code;
+      opt.textContent = code;
+      select.appendChild(opt);
+    });
+  }
+
+  async function cargarEquiposDesdeServidor(mostrarAviso = false) {
+    if (!navigator.onLine) {
+      if (mostrarAviso) mostrarMensaje('Necesitás señal para actualizar la lista.', 'err');
+      return;
+    }
+    try {
+      const res = await fetch(API_URL, { method: 'GET', redirect: 'follow' });
+      const data = await res.json();
+      if (data.ok && Array.isArray(data.equipos)) {
+        localStorage.setItem(KEY_EQUIPOS, JSON.stringify(data.equipos));
+        poblarSelectEquipos(data.equipos);
+        if (mostrarAviso) mostrarMensaje(`Lista actualizada (${data.equipos.length} equipos).`, 'ok');
+      }
+    } catch (err) {
+      if (mostrarAviso) mostrarMensaje('No se pudo actualizar la lista.', 'err');
+    }
+  }
+
+  async function sincronizar() {
+    if (sincronizando || !navigator.onLine) return;
+    const pendientes = obtenerPendientes();
+    if (pendientes.length === 0) return;
+
+    sincronizando = true;
+    const btn = document.getElementById('btnSync');
+    btn.textContent = 'Enviando...';
+    actualizarUI();
+
+    const idsEnviados = new Set(pendientes.map(p => p.id));
+
+    try {
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ registros: pendientes })
+      });
+
+      const data = await res.json();
+      if (data.ok) {
+        // Eliminar solo los registros que efectivamente se enviaron
+        const restantes = obtenerPendientes().filter(p => !idsEnviados.has(p.id));
+        guardarPendientes(restantes);
+        mostrarMensaje(`Se sincronizaron ${data.guardados} registro(s) en Google Sheets.`, 'ok');
+      } else {
+        mostrarMensaje('Error del servidor: ' + (data.error || 'desconocido'), 'err');
+      }
+    } catch (err) {
+      mostrarMensaje('Falló la conexión. Los datos siguen seguros en el celular.', 'err');
+    } finally {
+      sincronizando = false;
+      btn.textContent = 'Sincronizar';
+      actualizarUI();
+    }
+  }
+
+  // Envío del formulario (siempre guarda primero en localStorage)
+  document.getElementById('formCarga').addEventListener('submit', (e) => {
+    e.preventDefault();
+
+    const hsKmVal = Number(document.getElementById('hsKm').value);
+    if (isNaN(hsKmVal) || hsKmVal <= 0) {
+      mostrarMensaje('Hs - Km debe ser un número mayor a 0.', 'err');
+      return;
+    }
+
+    const mecanicoVal = document.getElementById('mecanico').value;
+    localStorage.setItem(KEY_MECANICO, mecanicoVal);
+
+    const nuevoRegistro = {
+      id: Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+      marcaTemporal: new Date().toISOString(),
+      equipo: document.getElementById('equipo').value,
+      fecha: document.getElementById('fecha').value,
+      evento: document.getElementById('evento').value,
+      hsKm: hsKmVal,
+      observaciones: document.getElementById('observaciones').value.trim(),
+      mecanico: mecanicoVal
+    };
+
+    const pendientes = obtenerPendientes();
+    pendientes.push(nuevoRegistro);
+    guardarPendientes(pendientes);
+
+    // Limpiar solo los campos variables (deja fecha y mecánico para cargar más rápido)
+    document.getElementById('equipo').value = '';
+    document.getElementById('evento').value = '';
+    document.getElementById('hsKm').value = '';
+    document.getElementById('observaciones').value = '';
+
+    if (navigator.onLine) {
+      mostrarMensaje('Guardado. Sincronizando...', 'ok');
+      sincronizar();
+    } else {
+      mostrarMensaje('Guardado en el celular (pendiente de señal).', 'ok');
+    }
+  });
+
+  // Inicialización
+  window.addEventListener('online', () => { actualizarUI(); sincronizar(); });
+  window.addEventListener('offline', actualizarUI);
+
+  document.getElementById('fecha').value = fechaHoyLocal();
+  const ultimoMecanico = localStorage.getItem(KEY_MECANICO);
+  if (ultimoMecanico) document.getElementById('mecanico').value = ultimoMecanico;
+
+  const equiposGuardados = JSON.parse(localStorage.getItem(KEY_EQUIPOS) || '[]');
+  if (equiposGuardados.length > 0) {
+    poblarSelectEquipos(equiposGuardados);
+  }
+  cargarEquiposDesdeServidor(false);
+  actualizarUI();
+</script>
+</body>
+</html>
