@@ -1,0 +1,9 @@
+{
+  "name": "CISA Mantenimiento Campo",
+  "short_name": "CISA Campo",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f4f6f8",
+  "theme_color": "#1a365d",
+  "icons": []
+}
