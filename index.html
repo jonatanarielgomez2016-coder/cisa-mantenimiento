@@ -40,9 +40,16 @@
     .msg.err { background: #fed7d7; color: #822727; display: block; }
     .small-btn { background: none; border: none; color: #2b6cb0; font-size: 0.85rem; text-decoration: underline; padding: 4px 0; cursor: pointer; }
 
-    /* Estilos Opción 4: Acordeón de Equipos */
+    /* Estilos Pestaña Equipos + Filtros de prioridad */
     .search-bar { display: flex; gap: 8px; margin-bottom: 10px; }
     .search-bar input { flex: 1; padding: 10px 12px; }
+    .filter-chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 8px; -webkit-overflow-scrolling: touch; }
+    .chip { border: 1px solid #cbd5e0; background: #fff; color: #4a5568; border-radius: 999px; padding: 7px 12px; font-size: 0.82rem; font-weight: 700; white-space: nowrap; cursor: pointer; }
+    .chip.active-todos { background: #1a365d; color: #fff; border-color: #1a365d; }
+    .chip.active-vencido { background: #c53030; color: #fff; border-color: #c53030; }
+    .chip.active-proximo { background: #d69e2e; color: #fff; border-color: #d69e2e; }
+    .chip.active-ok { background: #2f855a; color: #fff; border-color: #2f855a; }
+
     .meta-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-size: 0.8rem; color: #4a5568; }
     .acc-item { background: #fff; border-radius: 10px; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); overflow: hidden; }
     .acc-header { width: 100%; background: none; border: none; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; text-align: left; }
@@ -130,11 +137,19 @@
     </form>
   </section>
 
-  <!-- PESTAÑA 2: EQUIPOS (OPCIÓN 4 - ACORDEÓN OFFLINE) -->
+  <!-- PESTAÑA 2: EQUIPOS (ACORDEÓN + FILTRO POR PRIORIDAD) -->
   <section id="tabEquipos" class="tab-content">
     <div class="search-bar">
       <input type="search" id="buscadorEquipos" placeholder="Buscar equipo (ej: EV-E005)..." oninput="renderizarEquipos()" />
     </div>
+
+    <div class="filter-chips">
+      <button type="button" id="chip-todos" class="chip active-todos" onclick="setFiltroPrioridad('todos')">Todos (0)</button>
+      <button type="button" id="chip-vencido" class="chip" onclick="setFiltroPrioridad('vencido')">Vencidos (0)</button>
+      <button type="button" id="chip-proximo" class="chip" onclick="setFiltroPrioridad('proximo')">Próximos (0)</button>
+      <button type="button" id="chip-ok" class="chip" onclick="setFiltroPrioridad('ok')">Al día (0)</button>
+    </div>
+
     <div class="meta-row">
       <span id="ultimaAct">Sin actualizar</span>
       <button type="button" class="small-btn" onclick="cargarDatosDesdeServidor(true)">Actualizar ahora</button>
@@ -152,6 +167,7 @@
   const KEY_MECANICO = 'cisa_ultimo_mecanico';
 
   let sincronizando = false;
+  let filtroPrioridad = 'todos';
 
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(console.error);
@@ -162,6 +178,48 @@
     document.getElementById('tabEquipos').classList.toggle('active', tab === 'equipos');
     document.getElementById('btnTabCargar').classList.toggle('active', tab === 'cargar');
     document.getElementById('btnTabEquipos').classList.toggle('active', tab === 'equipos');
+  }
+
+  function setFiltroPrioridad(prioridad) {
+    filtroPrioridad = prioridad;
+    ['todos', 'vencido', 'proximo', 'ok'].forEach(p => {
+      const btn = document.getElementById('chip-' + p);
+      btn.className = 'chip' + (p === prioridad ? ' active-' + p : '');
+    });
+    renderizarEquipos();
+  }
+
+  // Clasifica cada equipo según el color de fondo de Google Sheets (o el valor numérico si no tiene color)
+  function obtenerPrioridad(item) {
+    const bg = (item.color || '').toLowerCase().trim();
+    if (bg && bg !== '#ffffff' && bg !== '#fff' && bg.startsWith('#') && bg.length === 7) {
+      const r = parseInt(bg.substr(1, 2), 16) / 255;
+      const g = parseInt(bg.substr(3, 2), 16) / 255;
+      const b = parseInt(bg.substr(5, 2), 16) / 255;
+      const max = Math.max(r, g, b);
+      const min = Math.min(r, g, b);
+      const d = max - min;
+      const s = max === 0 ? 0 : d / max;
+
+      if (s > 0.12) {
+        let h = 0;
+        if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+        else if (max === g) h = ((b - r) / d + 2) * 60;
+        else h = ((r - g) / d + 4) * 60;
+
+        if (h >= 330 || h < 22) return 'vencido';
+        if (h >= 22 && h < 75) return 'proximo';
+        if (h >= 75 && h < 175) return 'ok';
+      }
+    }
+
+    const num = parseFloat(String(item.restante || '').replace(/\./g, '').replace(',', '.'));
+    if (!isNaN(num)) {
+      if (num <= 0) return 'vencido';
+      if (num <= 50) return 'proximo';
+      return 'ok';
+    }
+    return 'ok';
   }
 
   function fechaHoyLocal() {
@@ -213,7 +271,6 @@
     if (valorActual) select.value = valorActual;
   }
 
-  // Calcula color de texto legible según el color de fondo traído de Google Sheets
   function estiloPill(hexColor, restanteStr) {
     let bg = (hexColor || '').toLowerCase();
     if (!bg || bg === '#ffffff' || bg === '#fff') {
@@ -237,13 +294,29 @@
 
   function renderizarEquipos() {
     const contenedor = document.getElementById('listaEquipos');
-    const filtro = document.getElementById('buscadorEquipos').value.trim().toUpperCase();
+    const filtroTexto = document.getElementById('buscadorEquipos').value.trim().toUpperCase();
     const datos = JSON.parse(localStorage.getItem(KEY_DETALLE) || '[]');
 
-    const filtrados = datos.filter(item => item.equipo.toUpperCase().includes(filtro));
+    // Contadores para los chips
+    const conteo = { todos: datos.length, vencido: 0, proximo: 0, ok: 0 };
+    datos.forEach(item => {
+      const p = obtenerPrioridad(item);
+      if (conteo[p] !== undefined) conteo[p]++;
+    });
+
+    document.getElementById('chip-todos').textContent = `Todos (${conteo.todos})`;
+    document.getElementById('chip-vencido').textContent = `Vencidos (${conteo.vencido})`;
+    document.getElementById('chip-proximo').textContent = `Próximos (${conteo.proximo})`;
+    document.getElementById('chip-ok').textContent = `Al día (${conteo.ok})`;
+
+    const filtrados = datos.filter(item => {
+      const coincideTexto = item.equipo.toUpperCase().includes(filtroTexto);
+      const coincidePrioridad = filtroPrioridad === 'todos' || obtenerPrioridad(item) === filtroPrioridad;
+      return coincideTexto && coincidePrioridad;
+    });
 
     if (filtrados.length === 0) {
-      contenedor.innerHTML = '<div class="card" style="text-align:center;color:#718096;">No hay equipos para mostrar.</div>';
+      contenedor.innerHTML = '<div class="card" style="text-align:center;color:#718096;">No hay equipos en esta categoría.</div>';
       return;
     }
 
@@ -331,7 +404,7 @@
         const restantes = obtenerPendientes().filter(p => !idsEnviados.has(p.id));
         guardarPendientes(restantes);
         mostrarMensaje(`Se sincronizaron ${data.guardados} registro(s).`, 'ok');
-        cargarDatosDesdeServidor(false); // Refresca la pestaña Equipos con los nuevos cálculos
+        cargarDatosDesdeServidor(false);
       } else {
         mostrarMensaje('Error del servidor: ' + (data.error || 'desconocido'), 'err');
       }
