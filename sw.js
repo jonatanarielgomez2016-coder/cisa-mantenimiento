@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cisa-campo-v3';
+const CACHE_NAME = 'cisa-campo-v4';
 const ASSETS = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', (event) => {
