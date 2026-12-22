@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#1a365d" />
   <link rel="manifest" href="./manifest.json" />
-  <title>CISA - Carga de Mantenimiento</title>
+  <title>CISA - Control de Máquinas</title>
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { margin: 0; background: #f4f6f8; color: #1a202c; padding-bottom: 40px; }
@@ -14,6 +14,14 @@
     .badge { padding: 4px 10px; border-radius: 12px; font-size: 0.8rem; font-weight: bold; }
     .online { background: #2f855a; color: #fff; }
     .offline { background: #c53030; color: #fff; }
+
+    /* Pestañas de navegación */
+    .tabs { display: flex; background: #fff; border-bottom: 1px solid #e2e8f0; position: sticky; top: 0; z-index: 10; }
+    .tab-btn { flex: 1; padding: 14px; border: none; background: none; font-size: 1rem; font-weight: 600; color: #718096; cursor: pointer; border-bottom: 3px solid transparent; }
+    .tab-btn.active { color: #1a365d; border-bottom-color: #1a365d; }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+
     .container { max-width: 520px; margin: 0 auto; padding: 16px; }
     .sync-box { background: #fff; border-radius: 10px; padding: 12px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); display: flex; justify-content: space-between; align-items: center; gap: 10px; }
     .sync-info { font-size: 0.9rem; font-weight: 600; }
@@ -30,7 +38,25 @@
     .msg { margin-top: 12px; padding: 10px; border-radius: 8px; font-size: 0.9rem; display: none; text-align: center; font-weight: 600; }
     .msg.ok { background: #c6f6d5; color: #22543d; display: block; }
     .msg.err { background: #fed7d7; color: #822727; display: block; }
-    .small-btn { background: none; border: none; color: #2b6cb0; font-size: 0.8rem; text-decoration: underline; padding: 4px 0; cursor: pointer; }
+    .small-btn { background: none; border: none; color: #2b6cb0; font-size: 0.85rem; text-decoration: underline; padding: 4px 0; cursor: pointer; }
+
+    /* Estilos Opción 4: Acordeón de Equipos */
+    .search-bar { display: flex; gap: 8px; margin-bottom: 10px; }
+    .search-bar input { flex: 1; padding: 10px 12px; }
+    .meta-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-size: 0.8rem; color: #4a5568; }
+    .acc-item { background: #fff; border-radius: 10px; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); overflow: hidden; }
+    .acc-header { width: 100%; background: none; border: none; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; text-align: left; }
+    .acc-title { font-size: 1.05rem; font-weight: 700; color: #1a202c; }
+    .acc-right { display: flex; align-items: center; gap: 10px; }
+    .pill { padding: 5px 10px; border-radius: 999px; font-size: 0.85rem; font-weight: 700; min-width: 64px; text-align: center; }
+    .chevron { font-size: 0.9rem; color: #718096; transition: transform 0.2s; }
+    .acc-item.open .chevron { transform: rotate(180deg); }
+    .acc-body { display: none; padding: 0 16px 14px; border-top: 1px solid #edf2f7; }
+    .acc-item.open .acc-body { display: block; }
+    .detail-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 12px; }
+    .detail-box { background: #f7fafc; padding: 8px 10px; border-radius: 8px; }
+    .detail-label { font-size: 0.72rem; font-weight: 700; color: #718096; text-transform: uppercase; }
+    .detail-val { font-size: 1rem; font-weight: 700; color: #1a202c; margin-top: 2px; }
   </style>
 </head>
 <body>
@@ -40,86 +66,107 @@
   <span id="netStatus" class="badge offline">Sin señal</span>
 </header>
 
+<nav class="tabs">
+  <button class="tab-btn active" id="btnTabCargar" onclick="cambiarTab('cargar')">Cargar</button>
+  <button class="tab-btn" id="btnTabEquipos" onclick="cambiarTab('equipos')">Equipos</button>
+</nav>
+
 <div class="container">
-  <div class="sync-box">
-    <div class="sync-info">
-      Pendientes de envío: <span id="pendingCount">0</span>
-    </div>
-    <button id="btnSync" class="btn btn-sync" onclick="sincronizar()">Sincronizar</button>
-  </div>
-
-  <form id="formCarga" class="card">
-    <div class="field">
-      <label for="equipo">Equipo *</label>
-      <select id="equipo" required>
-        <option value="">Cargando equipos...</option>
-      </select>
-      <button type="button" class="small-btn" onclick="cargarEquiposDesdeServidor(true)">Actualizar lista de equipos</button>
+  <!-- PESTAÑA 1: CARGAR -->
+  <section id="tabCargar" class="tab-content active">
+    <div class="sync-box">
+      <div class="sync-info">Pendientes de envío: <span id="pendingCount">0</span></div>
+      <button id="btnSync" class="btn btn-sync" onclick="sincronizar()">Sincronizar</button>
     </div>
 
-    <div class="field">
-      <label for="fecha">Fecha del evento *</label>
-      <input type="date" id="fecha" required />
-    </div>
+    <form id="formCarga" class="card">
+      <div class="field">
+        <label for="equipo">Equipo *</label>
+        <select id="equipo" required>
+          <option value="">Cargando equipos...</option>
+        </select>
+        <button type="button" class="small-btn" onclick="cargarDatosDesdeServidor(true)">Actualizar lista de equipos</button>
+      </div>
 
-    <div class="field">
-      <label for="evento">Evento *</label>
-      <select id="evento" required>
-        <option value="">Seleccionar...</option>
-        <option value="Lectura">Lectura</option>
-        <option value="Engrase">Engrase</option>
-        <option value="Mantenimiento">Mantenimiento</option>
-      </select>
-    </div>
+      <div class="field">
+        <label for="fecha">Fecha del evento *</label>
+        <input type="date" id="fecha" required />
+      </div>
 
-    <div class="field">
-      <label for="hsKm">Hs - Km *</label>
-      <input type="number" id="hsKm" step="any" min="0.1" inputmode="decimal" placeholder="Ej: 4520" required />
-    </div>
+      <div class="field">
+        <label for="evento">Evento *</label>
+        <select id="evento" required>
+          <option value="">Seleccionar...</option>
+          <option value="Lectura">Lectura</option>
+          <option value="Engrase">Engrase</option>
+          <option value="Mantenimiento">Mantenimiento</option>
+        </select>
+      </div>
 
-    <div class="field">
-      <label for="observaciones">Observaciones (opcional)</label>
-      <textarea id="observaciones" placeholder="Detalle del trabajo o novedad..."></textarea>
-    </div>
+      <div class="field">
+        <label for="hsKm">Hs - Km *</label>
+        <input type="number" id="hsKm" step="any" min="0.1" inputmode="decimal" placeholder="Ej: 4520" required />
+      </div>
 
-    <div class="field">
-      <label for="mecanico">Mecánico *</label>
-      <select id="mecanico" required>
-        <option value="">Seleccionar...</option>
-        <option value="Gomez Jonatan">Gomez Jonatan</option>
-        <option value="Chaure Oscar">Chaure Oscar</option>
-        <option value="Diaz Ruben">Diaz Ruben</option>
-        <option value="Nieva Marcos">Nieva Marcos</option>
-        <option value="Perez Jesus">Perez Jesus</option>
-      </select>
-    </div>
+      <div class="field">
+        <label for="observaciones">Observaciones (opcional)</label>
+        <textarea id="observaciones" placeholder="Detalle del trabajo o novedad..."></textarea>
+      </div>
 
-    <button type="submit" class="btn btn-primary">Guardar Registro</button>
-    <div id="mensaje" class="msg"></div>
-  </form>
+      <div class="field">
+        <label for="mecanico">Mecánico *</label>
+        <select id="mecanico" required>
+          <option value="">Seleccionar...</option>
+          <option value="Gomez Jonatan">Gomez Jonatan</option>
+          <option value="Chaure Oscar">Chaure Oscar</option>
+          <option value="Diaz Ruben">Diaz Ruben</option>
+          <option value="Nieva Marcos">Nieva Marcos</option>
+          <option value="Perez Jesus">Perez Jesus</option>
+        </select>
+      </div>
+
+      <button type="submit" class="btn btn-primary">Guardar Registro</button>
+      <div id="mensaje" class="msg"></div>
+    </form>
+  </section>
+
+  <!-- PESTAÑA 2: EQUIPOS (OPCIÓN 4 - ACORDEÓN OFFLINE) -->
+  <section id="tabEquipos" class="tab-content">
+    <div class="search-bar">
+      <input type="search" id="buscadorEquipos" placeholder="Buscar equipo (ej: EV-E005)..." oninput="renderizarEquipos()" />
+    </div>
+    <div class="meta-row">
+      <span id="ultimaAct">Sin actualizar</span>
+      <button type="button" class="small-btn" onclick="cargarDatosDesdeServidor(true)">Actualizar ahora</button>
+    </div>
+    <div id="listaEquipos"></div>
+  </section>
 </div>
 
 <script>
-  // === CONFIGURACIÓN ===
   const API_URL = 'https://script.google.com/macros/s/AKfycbz-r199mTIH4NV2a9Xx7M3spFJj2_r9cYPRKQCO3tvPfxc_g4b7GiLhsL97_3SoNMM/exec';
   const KEY_PENDIENTES = 'cisa_pendientes_v1';
   const KEY_EQUIPOS = 'cisa_equipos_v1';
+  const KEY_DETALLE = 'cisa_detalle_equipos_v1';
+  const KEY_ULTIMA_ACT = 'cisa_ultima_act_v1';
   const KEY_MECANICO = 'cisa_ultimo_mecanico';
 
   let sincronizando = false;
 
-  // Registrar Service Worker
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(console.error);
   }
 
-  // Fecha local YYYY-MM-DD (evita desfase UTC)
+  function cambiarTab(tab) {
+    document.getElementById('tabCargar').classList.toggle('active', tab === 'cargar');
+    document.getElementById('tabEquipos').classList.toggle('active', tab === 'equipos');
+    document.getElementById('btnTabCargar').classList.toggle('active', tab === 'cargar');
+    document.getElementById('btnTabEquipos').classList.toggle('active', tab === 'equipos');
+  }
+
   function fechaHoyLocal() {
     const d = new Date();
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
 
   function obtenerPendientes() {
@@ -148,10 +195,14 @@
     const pendientes = obtenerPendientes();
     document.getElementById('pendingCount').textContent = pendientes.length;
     document.getElementById('btnSync').disabled = !online || pendientes.length === 0 || sincronizando;
+
+    const act = localStorage.getItem(KEY_ULTIMA_ACT);
+    document.getElementById('ultimaAct').textContent = act ? `Últ. act.: ${act}` : 'Sin datos guardados';
   }
 
   function poblarSelectEquipos(lista) {
     const select = document.getElementById('equipo');
+    const valorActual = select.value;
     select.innerHTML = '<option value="">Seleccionar equipo...</option>';
     lista.forEach(code => {
       const opt = document.createElement('option');
@@ -159,11 +210,79 @@
       opt.textContent = code;
       select.appendChild(opt);
     });
+    if (valorActual) select.value = valorActual;
   }
 
-  async function cargarEquiposDesdeServidor(mostrarAviso = false) {
+  // Calcula color de texto legible según el color de fondo traído de Google Sheets
+  function estiloPill(hexColor, restanteStr) {
+    let bg = (hexColor || '').toLowerCase();
+    if (!bg || bg === '#ffffff' || bg === '#fff') {
+      const num = parseFloat(String(restanteStr).replace(/\./g, '').replace(',', '.'));
+      if (!isNaN(num)) {
+        if (num <= 0) bg = '#e53e3e';
+        else if (num <= 50) bg = '#ecc94b';
+        else bg = '#38a169';
+      } else {
+        bg = '#edf2f7';
+      }
+    }
+    const hex = bg.replace('#', '');
+    const r = parseInt(hex.substr(0, 2), 16) || 237;
+    const g = parseInt(hex.substr(2, 2), 16) || 242;
+    const b = parseInt(hex.substr(4, 2), 16) || 247;
+    const luminancia = (0.299 * r + 0.587 * g + 0.114 * b);
+    const textColor = luminancia > 155 ? '#1a202c' : '#ffffff';
+    return `background:${bg}; color:${textColor};`;
+  }
+
+  function renderizarEquipos() {
+    const contenedor = document.getElementById('listaEquipos');
+    const filtro = document.getElementById('buscadorEquipos').value.trim().toUpperCase();
+    const datos = JSON.parse(localStorage.getItem(KEY_DETALLE) || '[]');
+
+    const filtrados = datos.filter(item => item.equipo.toUpperCase().includes(filtro));
+
+    if (filtrados.length === 0) {
+      contenedor.innerHTML = '<div class="card" style="text-align:center;color:#718096;">No hay equipos para mostrar.</div>';
+      return;
+    }
+
+    contenedor.innerHTML = filtrados.map(item => `
+      <div class="acc-item">
+        <button type="button" class="acc-header" onclick="this.parentElement.classList.toggle('open')">
+          <span class="acc-title">${item.equipo}</span>
+          <div class="acc-right">
+            <span class="pill" style="${estiloPill(item.color, item.restante)}">${item.restante || '-'}</span>
+            <span class="chevron">▼</span>
+          </div>
+        </button>
+        <div class="acc-body">
+          <div class="detail-grid">
+            <div class="detail-box">
+              <div class="detail-label">Actual</div>
+              <div class="detail-val">${item.actual || '-'}</div>
+            </div>
+            <div class="detail-box">
+              <div class="detail-label">Último Mant.</div>
+              <div class="detail-val">${item.ultimo || '-'}</div>
+            </div>
+            <div class="detail-box">
+              <div class="detail-label">Próximo Mant.</div>
+              <div class="detail-val">${item.proximo || '-'}</div>
+            </div>
+            <div class="detail-box">
+              <div class="detail-label">Restante</div>
+              <div class="detail-val">${item.restante || '-'}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  async function cargarDatosDesdeServidor(mostrarAviso = false) {
     if (!navigator.onLine) {
-      if (mostrarAviso) mostrarMensaje('Necesitás señal para actualizar la lista.', 'err');
+      if (mostrarAviso) mostrarMensaje('Necesitás señal para actualizar los datos.', 'err');
       return;
     }
     try {
@@ -171,11 +290,19 @@
       const data = await res.json();
       if (data.ok && Array.isArray(data.equipos)) {
         localStorage.setItem(KEY_EQUIPOS, JSON.stringify(data.equipos));
+        if (Array.isArray(data.detalleEquipos)) {
+          localStorage.setItem(KEY_DETALLE, JSON.stringify(data.detalleEquipos));
+        }
+        const ahora = new Date().toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+        localStorage.setItem(KEY_ULTIMA_ACT, ahora);
+
         poblarSelectEquipos(data.equipos);
-        if (mostrarAviso) mostrarMensaje(`Lista actualizada (${data.equipos.length} equipos).`, 'ok');
+        renderizarEquipos();
+        actualizarUI();
+        if (mostrarAviso) mostrarMensaje(`Datos actualizados (${data.equipos.length} equipos).`, 'ok');
       }
     } catch (err) {
-      if (mostrarAviso) mostrarMensaje('No se pudo actualizar la lista.', 'err');
+      if (mostrarAviso) mostrarMensaje('No se pudo actualizar.', 'err');
     }
   }
 
@@ -201,10 +328,10 @@
 
       const data = await res.json();
       if (data.ok) {
-        // Eliminar solo los registros que efectivamente se enviaron
         const restantes = obtenerPendientes().filter(p => !idsEnviados.has(p.id));
         guardarPendientes(restantes);
-        mostrarMensaje(`Se sincronizaron ${data.guardados} registro(s) en Google Sheets.`, 'ok');
+        mostrarMensaje(`Se sincronizaron ${data.guardados} registro(s).`, 'ok');
+        cargarDatosDesdeServidor(false); // Refresca la pestaña Equipos con los nuevos cálculos
       } else {
         mostrarMensaje('Error del servidor: ' + (data.error || 'desconocido'), 'err');
       }
@@ -217,10 +344,8 @@
     }
   }
 
-  // Envío del formulario (siempre guarda primero en localStorage)
   document.getElementById('formCarga').addEventListener('submit', (e) => {
     e.preventDefault();
-
     const hsKmVal = Number(document.getElementById('hsKm').value);
     if (isNaN(hsKmVal) || hsKmVal <= 0) {
       mostrarMensaje('Hs - Km debe ser un número mayor a 0.', 'err');
@@ -245,7 +370,6 @@
     pendientes.push(nuevoRegistro);
     guardarPendientes(pendientes);
 
-    // Limpiar solo los campos variables (deja fecha y mecánico para cargar más rápido)
     document.getElementById('equipo').value = '';
     document.getElementById('evento').value = '';
     document.getElementById('hsKm').value = '';
@@ -259,7 +383,6 @@
     }
   });
 
-  // Inicialización
   window.addEventListener('online', () => { actualizarUI(); sincronizar(); });
   window.addEventListener('offline', actualizarUI);
 
@@ -268,10 +391,9 @@
   if (ultimoMecanico) document.getElementById('mecanico').value = ultimoMecanico;
 
   const equiposGuardados = JSON.parse(localStorage.getItem(KEY_EQUIPOS) || '[]');
-  if (equiposGuardados.length > 0) {
-    poblarSelectEquipos(equiposGuardados);
-  }
-  cargarEquiposDesdeServidor(false);
+  if (equiposGuardados.length > 0) poblarSelectEquipos(equiposGuardados);
+  renderizarEquipos();
+  cargarDatosDesdeServidor(false);
   actualizarUI();
 </script>
 </body>
